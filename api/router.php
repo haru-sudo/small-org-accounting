@@ -995,6 +995,13 @@ function _aiRunAndRespond(array $conv): void {
         $error = 'Claude の APIキーが正しくありません。AI設定を確認してください。';
     } catch (\Anthropic\Core\Exceptions\RateLimitException $e) {
         $error = 'Claude API の利用上限に達しました。しばらく待ってから「続けて」と送ってください。';
+    } catch (\Anthropic\Core\Exceptions\BadRequestException $e) {
+        error_log('small-org-accounting ai: ' . $e->getMessage());
+        // Opus 5.6 は30日間のデータ保持が必要で、保持しない契約（ZDR）の APIキーでは 400 になる
+        $isPro = ($conv['scope'] ?? 'admin') !== 'viewer' && aiSettings()['model'] === 'claude-opus-5-6';
+        $error = 'Claude API が依頼を受け付けませんでした。' . ($isPro
+            ? 'データを保持しない契約（ZDR）の APIキーでは「AIアシスタント Pro」を使えません。その場合は、AI設定でモデルを「AIアシスタント」に切り替えてください。'
+            : '新しい会話でもう一度お試しください。');
     } catch (\Anthropic\Core\Exceptions\APIStatusException $e) {
         error_log('small-org-accounting ai: ' . $e->getMessage());
         $error = 'Claude API でエラーが発生しました（' . ($e->type?->value ?? 'error') . '）。時間をおいて「続けて」と送ってください。';
