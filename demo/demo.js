@@ -514,8 +514,8 @@
     // AIアシスタント（デモでは Claude を呼ばず、サンプルのデータから決まった形の返答を作る）
     if (path.startsWith('/ai/')) {
       db.aiConvs = db.aiConvs || [];
-      if (path === '/ai/settings' && method === 'GET') return { has_key: true, key_hint: 'デモ', model: 'claude-opus-5-5', effort: 'medium', auto_approve: false, instructions: '',
-        has_slack: false, slack_channels: '', viewer_daily_limit: 20, admin_daily_limit: 0, models: { 'claude-opus-5-5': 'AIアシスタント Pro（デモ）' }, efforts: ['low', 'medium', 'high'], viewer: false };
+      if (path === '/ai/settings' && method === 'GET') return { has_key: true, key_hint: 'デモ', model: 'claude-opus-5-6', effort: 'medium', auto_approve: false, instructions: '',
+        has_slack: false, slack_channels: '', viewer_daily_limit: 20, admin_daily_limit: 0, models: { 'claude-opus-5-6': 'AIアシスタント Pro（デモ）' }, efforts: ['low', 'medium', 'high'], viewer: false };
       if (path === '/ai/conversations' && method === 'GET') return { conversations: db.aiConvs.map(c => ({ id: c.id, title: c.title, updated_at: c.updated_at, user_name: 'デモ 管理者' })).reverse() };
       if ((m = path.match(/^\/ai\/conversations\/([^/]+)$/))) {
         const i = db.aiConvs.findIndex(c => c.id === m[1]);

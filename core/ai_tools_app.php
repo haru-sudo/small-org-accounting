@@ -473,7 +473,7 @@ function aiAppToolDefs(): array {
             'name' => 'update_ai_settings',
             'description' => 'AIアシスタントの設定を変える: モデル・考える深さ・会計担当からの追加の指示・1人1日の回数上限・読む Slack チャンネル。APIキー・Bot トークン・「確認なしで実行」は変えられない。',
             'input_schema' => $obj([
-                'model'              => $str('claude-opus-5-5（AIアシスタント Pro）/ claude-sonnet-5-5（AIアシスタント）/ claude-haiku-5-5（AIアシスタント Lite）'),
+                'model'              => $str('claude-opus-5-6（AIアシスタント Pro）/ claude-sonnet-5-6（AIアシスタント）/ claude-haiku-5-5（AIアシスタント Lite）'),
                 'effort'             => ['type' => 'string', 'enum' => ['low', 'medium', 'high', 'xhigh']],
                 'instructions'       => $str('追加の指示（全文を置き換える）'),
                 'viewer_daily_limit' => $int('閲覧専用の1人1日の回数（0 で無制限）'),

@@ -19,15 +19,20 @@ require_once __DIR__ . '/ai_approval.php';
 
 // 画面ではAIアシスタントの名前で見せる（中身は Claude のモデル）
 const AI_MODELS = [
-    'claude-opus-5-5'   => 'AIアシスタント Pro（高精度・おすすめ）',
-    'claude-sonnet-5-5' => 'AIアシスタント（速い・安い）',
+    'claude-opus-5-6'   => 'AIアシスタント Pro（高精度・おすすめ）',
+    'claude-sonnet-5-6' => 'AIアシスタント（速い・安い）',
     'claude-haiku-5-5'  => 'AIアシスタント Lite（最速・最安）',
+];
+// 前のモデルで保存されている設定の読み替え（保存済みの設定も新しいモデルで動かす）
+const AI_MODEL_SUCCESSORS = [
+    'claude-opus-5-5'   => 'claude-opus-5-6',
+    'claude-sonnet-5-5' => 'claude-sonnet-5-6',
 ];
 const AI_EFFORTS   = ['low', 'medium', 'high', 'xhigh'];
 
 // 閲覧専用ユーザーのAIアシスタント: モデルは AIアシスタント・考える深さは low に固定し、使えるツールは
 // 閲覧専用でも見られるもの（勘定科目・公開済みの月の決算書）だけにする。変更系は一切使えない。
-const AI_VIEWER_MODEL  = 'claude-sonnet-5-5';
+const AI_VIEWER_MODEL  = 'claude-sonnet-5-6';
 const AI_VIEWER_EFFORT = 'low';
 const AI_VIEWER_TOOLS  = ['get_accounts', 'get_kessan', 'get_kessan_detail'];
 const AI_MAX_STEPS = 12;     // 1回の発言で Claude を呼ぶ最大回数（ツールのやり取りの往復上限）
@@ -46,9 +51,9 @@ function aiIsWriteTool(string $name): bool {
 // 設定（APIキーはブラウザに返さない）
 // ══════════════════════════════════════════════════════════════════════════════
 function aiSettings(): array {
-    return array_merge([
+    $s = array_merge([
         'api_key'      => '',
-        'model'        => 'claude-opus-5-5',
+        'model'        => 'claude-opus-5-6',
         'effort'       => 'medium',
         'auto_approve' => false,
         'instructions' => '',
@@ -57,6 +62,8 @@ function aiSettings(): array {
         'viewer_daily_limit' => 20,  // 1人1日に送れる回数（0 = 無制限）
         'admin_daily_limit'  => 0,
     ], kvGet('ai_settings', []) ?: []);
+    $s['model'] = AI_MODEL_SUCCESSORS[$s['model']] ?? $s['model'];
+    return $s;
 }
 
 // ── 1人1日の送信回数の上限（使いすぎ防止） ──
@@ -1089,6 +1096,7 @@ function aiToolResultText(array $b): string {
  * 変更系のツールを呼んだら（確認なし設定でなければ）承認待ちにして止まる。
  * 応答はストリーミングで受け取り、$emit があれば思考・本文・ツールの開始を逐次渡す（画面に流すため）。
  *   $emit(['t' => 'thinking'|'text', 'd' => 差分]) / (['t' => 'block', 'kind' => 'thinking'|'text'])
+ *   / (['t' => 'ping']) 考えている途中（接続を保つため）
  *   / (['t' => 'tool', 'name' => …, 'label' => …]) / (['t' => 'step']) ツールを実行し終えて次の呼び出しへ進む
  */
 function aiRun(array &$conv, array $user, ?callable $emit = null): void {
@@ -1116,12 +1124,15 @@ function aiRun(array &$conv, array $user, ?callable $emit = null): void {
             messages: aiApiMessages($conv['messages']),
             tools: $tools,
             // 思考の要約を返してもらい、考えている途中も画面に出す（表示だけの設定で、考える量は effort で決まる）
-            thinking: ['type' => 'adaptive', 'display' => 'summarized'],
+            // システムプロンプト（今日の日付・設定）やツールは会話の途中で変わることがある。変わる前の思考を
+            // 送り返すと既定では 400 になるので、合わなくなった思考だけを API 側で除いて続ける
+            thinking: ['type' => 'adaptive', 'display' => 'summarized',
+                       'blockBinding' => ['prefixMismatchBehavior' => 'drop_block']],
             outputConfig: ['effort' => $settings['effort']],
             cacheControl: ['type' => 'ephemeral'],
             // 安全判定で断られたときにサーバー側で別モデルに切り替える
             fallbacks: 'default',
-            betas: ['server-side-fallback-2026-07-01'],
+            betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
         );
         $acc = \Anthropic\Lib\Streaming\MessageAccumulator::forBetaMessages();
         foreach ($stream as $event) {
@@ -1135,7 +1146,10 @@ function aiRun(array &$conv, array $user, ?callable $emit = null): void {
                 elseif ($bt === 'tool_use') $emit(['t' => 'tool', 'name' => (string)($b['name'] ?? ''), 'label' => aiToolLabel((string)($b['name'] ?? ''))]);
             } elseif ($type === 'content_block_delta') {
                 $d = $ev['delta'] ?? [];
-                if (($d['type'] ?? '') === 'thinking_delta' && ($d['thinking'] ?? '') !== '') $emit(['t' => 'thinking', 'd' => $d['thinking']]);
+                if (($d['type'] ?? '') === 'thinking_delta') {
+                    // 要約は考え終わってからまとめて届く。それまでの空の差分は、画面との接続を保つために使う
+                    $emit(($d['thinking'] ?? '') !== '' ? ['t' => 'thinking', 'd' => $d['thinking']] : ['t' => 'ping']);
+                }
                 elseif (($d['type'] ?? '') === 'text_delta' && ($d['text'] ?? '') !== '') $emit(['t' => 'text', 'd' => $d['text']]);
             }
         }
@@ -1180,7 +1194,8 @@ function aiRun(array &$conv, array $user, ?callable $emit = null): void {
 
 /**
  * 途中で安全判定に断られて別モデルに切り替わった応答（ストリーミングでは断られた部分も残る）から、
- * 切り替えの目印（fallback ブロック）より前の思考・ツール呼び出しを除く。本文はそのまま残す。
+ * 切り替えの目印（fallback ブロック）より前の思考・ツール呼び出しを除く。本文と目印はそのまま残す
+ * （目印を消すと会話を書き換えたことになり、あとの思考が使えなくなる）。
  * こうしないと、実行していないツール呼び出しや、別モデルが読めない思考を次の呼び出しに送ってしまう。
  */
 function aiDropDeclinedPartial(array $content): array {
@@ -1189,8 +1204,7 @@ function aiDropDeclinedPartial(array $content): array {
     if ($last === null) return $content;
     $out = [];
     foreach ($content as $i => $b) {
-        if ($i < $last && !in_array($b['type'] ?? '', ['text'], true)) continue;
-        if ($i === $last) continue;   // 目印は記録用で、送り返す必要はない
+        if ($i < $last && !in_array($b['type'] ?? '', ['text', 'fallback'], true)) continue;
         $out[] = $b;
     }
     return $out;
