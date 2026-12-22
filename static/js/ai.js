@@ -28,7 +28,7 @@ const AI_SUGGESTIONS = [
   { text: '今月の会費の入金状況を教えて', feature: 'billing' },
   '普通預金の月別残高を見せて',
 ];
-const AI_MODEL_SHORT = { 'claude-opus-5-5': 'AIアシスタント Pro', 'claude-sonnet-5-5': 'AIアシスタント', 'claude-haiku-5-5': 'AIアシスタント Lite' };
+const AI_MODEL_SHORT = { 'claude-opus-5-6': 'AIアシスタント Pro', 'claude-sonnet-5-6': 'AIアシスタント', 'claude-haiku-5-5': 'AIアシスタント Lite' };
 const AI_EFFORT_SHORT = { low: '低', medium: '中', high: '高', xhigh: '最高' };
 const aiIsViewer = () => typeof isAdminUser === 'function' && !isAdminUser();
 const aiIsTouch = () => window.matchMedia('(pointer: coarse)').matches;

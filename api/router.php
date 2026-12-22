@@ -983,6 +983,7 @@ function _aiRunAndRespond(array $conv): void {
         _aiStreamStart();
         // ツールを実行し終えて次の呼び出しに進むたびに、それまでの会話を送り直す（実行したツールの結果を画面に出す）
         $emit = function (array $e) use (&$conv): void {
+            if (($e['t'] ?? '') === 'ping') { echo ": ping\n\n"; @flush(); return; }   // 画面には何も出さない
             if (($e['t'] ?? '') === 'step') $e['view'] = aiDisplay($conv);
             _aiStreamSend($e);
         };
